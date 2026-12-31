@@ -76,8 +76,10 @@ class Workspace(tk.Tk):
         else:
             self.content.columnconfigure(0,weight=1);self.content.columnconfigure(1,weight=1);self.content.rowconfigure(0,weight=1)
             left=ttk.Frame(self.content);left.grid(row=0,column=0,sticky='nsew',padx=(0,12))
-            canvas=tk.Canvas(left,bg=BG,highlightthickness=0);canvas.pack(side='left',fill='both',expand=True)
-            scroll=ttk.Scrollbar(left,orient='vertical',command=canvas.yview);scroll.pack(side='right',fill='y');canvas.configure(yscrollcommand=scroll.set)
+            footer=ttk.Frame(left);footer.pack(side='bottom',fill='x',pady=(8,0))
+            scroll_area=ttk.Frame(left);scroll_area.pack(fill='both',expand=True)
+            canvas=tk.Canvas(scroll_area,bg=BG,highlightthickness=0);canvas.pack(side='left',fill='both',expand=True)
+            scroll=ttk.Scrollbar(scroll_area,orient='vertical',command=canvas.yview);scroll.pack(side='right',fill='y');canvas.configure(yscrollcommand=scroll.set)
             form=ttk.Frame(canvas);window=canvas.create_window((0,0),window=form,anchor='nw')
             form.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
             canvas.bind('<Configure>',lambda e:canvas.itemconfigure(window,width=e.width))
@@ -94,7 +96,10 @@ class Workspace(tk.Tk):
             if kind=='assistant':
                 ttk.Label(form,text='Try: What is 15% of 240?  •  Compare 120 to 160  •  How do I build a booking website?',foreground=MUTED,wraplength=380).pack(anchor='w',pady=(0,10))
                 ttk.Label(form,text='Auto uses offline calculations first, then local Ollama. OpenAI sends the input to the API and may incur charges.',foreground=MUTED,wraplength=380).pack(anchor='w',pady=(0,10))
-            self.run_button=ttk.Button(form,text='Get answer' if kind=='assistant' else 'Run single local check' if kind=='health' else 'Generate & save',style='Accent.TButton',command=self.run);self.run_button.pack(fill='x',pady=(2,10))
+            self.run_button=ttk.Button(footer,text='Submit / Get answer' if kind=='assistant' else 'Run single local check' if kind=='health' else 'Generate & save',style='Accent.TButton',command=self.run);self.run_button.pack(fill='x',pady=(2,0))
+            if kind=='assistant':
+                self.fields['question'].bind('<Control-Return>',lambda _event: (self.run_button.invoke(),'break')[1])
+                ttk.Label(footer,text='Ctrl + Enter to submit',foreground=MUTED).pack(anchor='center',pady=(4,0))
             right=ttk.Frame(self.content);right.grid(row=0,column=1,sticky='nsew')
             result_header=ttk.Frame(right);result_header.pack(fill='x')
             ttk.Label(result_header,text='Result',font=('Segoe UI',15,'bold')).pack(side='left')
