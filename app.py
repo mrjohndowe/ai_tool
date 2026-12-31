@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from core import MODULES, Store, execute, import_csv, render_record
+from form_fill import fill_form
 from web import start_server
 
 BG, PANEL, EDGE, FG, MUTED, ACCENT = '#10151e', '#1a2330', '#2c394a', '#edf2f7', '#a0aec0', '#58d5bd'
@@ -90,6 +91,8 @@ class Workspace(tk.Tk):
                     widget=tk.Text(form,height=9 if key=='question' else 3,bg=PANEL,fg=FG,insertbackground=FG,relief='flat',padx=8,pady=6,wrap='word');widget.insert('1.0',initial)
                 elif key=='provider':
                     widget=ttk.Combobox(form,values=('Auto','Ollama','OpenAI','Offline'),state='readonly');widget.set(initial)
+                elif key=='target':
+                    widget=ttk.Combobox(form,values=('Auto',*(v[0] for k,v in MODULES.items() if k!='assistant')),state='readonly');widget.set(initial)
                 else:
                     widget=ttk.Entry(form);widget.insert(0,initial)
                 widget.pack(fill='x',pady=(0,10));self.fields[key]=widget
@@ -99,6 +102,7 @@ class Workspace(tk.Tk):
             self.run_button=ttk.Button(footer,text='Submit / Get answer' if kind=='assistant' else 'Run single local check' if kind=='health' else 'Generate & save',style='Accent.TButton',command=self.run);self.run_button.pack(fill='x',pady=(2,0))
             if kind=='assistant':
                 self.fields['question'].bind('<Control-Return>',lambda _event: (self.run_button.invoke(),'break')[1])
+                self.fill_button=ttk.Button(footer,text='Fill software form from input',command=self.fill);self.fill_button.pack(fill='x',pady=(6,0))
                 ttk.Label(footer,text='Ctrl + Enter to submit',foreground=MUTED).pack(anchor='center',pady=(4,0))
             right=ttk.Frame(self.content);right.grid(row=0,column=1,sticky='nsew')
             result_header=ttk.Frame(right);result_header.pack(fill='x')
@@ -132,6 +136,33 @@ class Workspace(tk.Tk):
             try:record=execute(self.store,kind,fields);self.after(0,lambda:self.finish(record,None))
             except Exception as exc:self.after(0,lambda error=str(exc):self.finish(None,error))
         threading.Thread(target=work,daemon=True).start()
+
+    def fill(self):
+        fields={key:widget.get('1.0','end-1c') if isinstance(widget,tk.Text) else widget.get() for key,widget in self.fields.items()}
+        self.fill_button.config(state='disabled');self.run_button.config(state='disabled');self.status_text('Filling software fields from your input…')
+        def work():
+            try:
+                draft=fill_form(self.store,fields,MODULES)
+                self.after(0,lambda:self.finish_fill(draft,None))
+            except Exception as exc:
+                self.after(0,lambda error=str(exc):self.finish_fill(None,error))
+        threading.Thread(target=work,daemon=True).start()
+
+    def finish_fill(self,draft,error):
+        if self.active=='assistant':
+            self.fill_button.config(state='normal');self.run_button.config(state='normal')
+        if error:
+            self.status_text(error);messagebox.showerror('Could not fill form',error);return
+        self.navigate(draft['kind'])
+        for key,value in draft['fields'].items():
+            widget=self.fields[key]
+            if isinstance(widget,tk.Text):widget.delete('1.0','end');widget.insert('1.0',value)
+            else:widget.delete(0,'end');widget.insert(0,value)
+        missing=', '.join(draft['missing'])
+        notice='Review the filled fields, then generate and save.'
+        if missing:notice='Missing information: '+missing+'. Enter these values before saving.'
+        self.status_text(f'Form filled ({draft["engine"]}). {notice}')
+        self.result.config(state='normal');self.result.delete('1.0','end');self.result.insert('1.0',notice);self.result.config(state='disabled')
 
     def finish(self,record,error):
         if hasattr(self,'run_button') and self.run_button.winfo_exists():self.run_button.config(state='normal')

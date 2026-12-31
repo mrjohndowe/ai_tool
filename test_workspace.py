@@ -7,8 +7,9 @@ from pathlib import Path
 from urllib.request import Request, HTTPSHandler, ProxyHandler, build_opener
 from urllib.error import HTTPError
 
-from core import Store, execute, import_csv, local_health, render_record
+from core import MODULES, Store, execute, import_csv, local_health, render_record
 from assistant_engine import answer_question, safe_eval
+from form_fill import fill_form
 from web import start_server
 
 urlopen = build_opener(ProxyHandler({}), HTTPSHandler(context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT))).open
@@ -74,6 +75,32 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Ollama is not responding'):
                 answer_question('How do I build a booking app?')
 
+    def test_offline_form_filling(self):
+        draft=fill_form(self.store,{'question':'Compare 120 to 160','provider':'Auto'},MODULES)
+        self.assertEqual(draft['kind'],'compare')
+        self.assertEqual(draft['fields']['a'],'120')
+        self.assertEqual(draft['fields']['b'],'160')
+        self.assertEqual(self.store.list(),[])
+        draft=fill_form(self.store,{'question':'title: Labor quote\ncustomer: Alex\nitems: Labor | 2 | 45','provider':'Offline','target':'Quotes & statements'},MODULES)
+        self.assertEqual(draft['fields']['customer'],'Alex')
+        self.assertEqual(draft['fields']['tax'],'')
+        self.assertEqual(draft['fields']['paid'],'')
+        self.assertIn('Tax rate (%)',draft['missing'])
+        self.assertEqual(self.store.list(),[])
+
+    def test_model_form_filling(self):
+        response={'engine':'ollama','model':'dolphin3:8b','answer':json.dumps({'kind':'billing','fields':{'title':'Labor quote','customer':'Alex','type':'quote','items':'Labor | 2 | 45','tax':'8','paid':'0','unknown':'ignored'}})}
+        with patch('form_fill.model_answer',return_value=response) as mock:
+            draft=fill_form(self.store,{'question':'Quote Alex for two hours labor at $45 per hour, 8% tax and no payment','provider':'Ollama','target':'Auto'},MODULES)
+            self.assertEqual(draft['kind'],'billing')
+            self.assertNotIn('unknown',draft['fields'])
+            self.assertEqual(draft['missing'],[])
+            self.assertTrue(mock.call_args.kwargs['json_mode'])
+            self.assertEqual(self.store.list(),[])
+            self.assertEqual(execute(self.store,'billing',draft['fields'])['payload']['total'],'97.20')
+        with patch('form_fill.model_answer',return_value={'engine':'ollama','answer':'not json'}):
+            with self.assertRaises(ValueError):fill_form(self.store,{'question':'Quote for Alex','provider':'Ollama'},MODULES)
+
     def test_web_and_health(self):
         server=start_server(self.store,0)
         url=f'http://127.0.0.1:{server.server_port}'
@@ -87,6 +114,9 @@ class WorkspaceTests(unittest.TestCase):
             assistant_body=json.dumps({'kind':'assistant','fields':{'question':'What is 10 percent of 200?','provider':'Auto'}}).encode()
             assistant_req=Request(url+'/api/run',data=assistant_body,headers={'Content-Type':'application/json','X-Workspace-Token':workspace['token']})
             with urlopen(assistant_req) as r:self.assertIn('20',json.load(r)['result']['payload']['answer'])
+            fill_body=json.dumps({'fields':{'question':'Compare 100 to 120','provider':'Auto'}}).encode()
+            fill_req=Request(url+'/api/fill',data=fill_body,headers={'Content-Type':'application/json','X-Workspace-Token':workspace['token']})
+            with urlopen(fill_req) as r:self.assertEqual(json.load(r)['result']['fields']['b'],'120')
             with self.assertRaises(HTTPError) as exc:urlopen(Request(url+'/api/run',data=payload))
             self.assertEqual(exc.exception.code,403)
             exc.exception.close()

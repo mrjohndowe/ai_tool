@@ -27,6 +27,8 @@ Open `http://127.0.0.1:8765/` in your browser. Use `--db PATH` with either progr
 
 The desktop and browser now open in **Ask AI**. Enter a question, calculation, or data and select **Get answer**. Answers are saved in the shared workspace. Optionally attach a saved record by ID.
 
+To populate a structured software module instead, enter information, select a destination (or Auto), and click **Fill software form from input**. The assistant opens the matching form and populates known fields. Missing data is flagged and left blank; review and complete the draft before saving. This deliberately does not automatically create invoices, write records, or run website health checks. Free-form extraction uses the selected AI model; offline supports simple calculation/comparison phrases and explicit `field: value` lines for a selected module.
+
 - **Auto:** answers recognized numerical questions locally, and uses Ollama for general questions. No external API requests.
 - **Offline:** supports arithmetic, percentages, comparison, cost totals, numerical summaries and displaying a linked record without a model or internet.
 - **Ollama:** install/start Ollama on this computer and download a model (e.g. `ollama pull qwen3:8b`). Leave the model field blank to discover an installed model or specify its name. The app connects to `http://127.0.0.1:11434`.

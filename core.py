@@ -161,7 +161,7 @@ class Store:
 
 # Labels and fields are used by both independent UIs.
 MODULES = {
-    "assistant": ("Ask AI", [("question", "Ask a question or paste your information", ""), ("provider", "Answer engine (Auto, Ollama, OpenAI, Offline)", "Auto"), ("model", "Model name (optional; Auto discovers local models)", ""), ("linked_id", "Include saved record ID (optional)", "")]),
+    "assistant": ("Ask AI", [("question", "Ask a question or paste your information", ""), ("provider", "Answer engine (Auto, Ollama, OpenAI, Offline)", "Auto"), ("model", "Model name (optional; Auto discovers local models)", ""), ("target", "Destination for Fill Form", "Auto"), ("linked_id", "Include saved record ID (optional)", "")]),
     "data": ("Data records", [("title", "Record title", ""), ("source", "Source / reference URL", ""), ("notes", "Data / notes", ""), ("linked_id", "Linked record ID (optional)", "")]),
     "calculate": ("Calculator", [("title", "Calculation name", ""), ("a", "First number", "0"), ("operation", "Operation (+, -, *, /, %)", "+"), ("b", "Second number", "0"), ("linked_id", "Linked record ID (optional)", "")]),
     "compare": ("Data comparison", [("title", "Comparison name", ""), ("a", "Baseline value", "0"), ("b", "Comparison value", "0"), ("unit", "Unit", ""), ("linked_id", "Linked record ID (optional)", "")]),

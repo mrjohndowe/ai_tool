@@ -125,12 +125,12 @@ def request_json(url, payload=None, headers=None, timeout=90):
         raise ValueError('AI service is unavailable or returned an invalid response.') from None
 
 
-def model_answer(question, provider, model='', linked=None):
+def model_answer(question, provider, model='', linked=None, system_prompt=SYSTEM, json_mode=False):
     context = question
     if linked:
         from core import render_record
         context += '\n\nExplicitly linked record (reference data):\n' + render_record(linked)[:18000]
-    messages = [{'role':'system','content':SYSTEM}, {'role':'user','content':context}]
+    messages = [{'role':'system','content':system_prompt}, {'role':'user','content':context}]
     if provider == 'ollama':
         if not model:
             try:
@@ -142,7 +142,9 @@ def model_answer(question, provider, model='', linked=None):
                 raise ValueError('No Ollama models are installed. Run: ollama pull qwen3:8b')
             model = next((m for m in installed if m == 'qwen3:8b'), installed[0])
         try:
-            result = request_json('http://127.0.0.1:11434/api/chat', {'model':model,'messages':messages,'stream':False,'options':{'temperature':0.3}}, timeout=120)
+            payload = {'model':model,'messages':messages,'stream':False,'options':{'temperature':0.3}}
+            if json_mode: payload['format']=json_mode if isinstance(json_mode,dict) else 'json'
+            result = request_json('http://127.0.0.1:11434/api/chat', payload, timeout=120)
         except ValueError as exc:
             raise ValueError(f'Ollama request failed: {exc} Start Ollama and verify that {model} is installed.') from None
         answer = result.get('message', {}).get('content')
@@ -151,7 +153,9 @@ def model_answer(question, provider, model='', linked=None):
         if not key:
             raise ValueError('OpenAI needs an API key in the OPENAI_API_KEY environment variable. API use is separately billed.')
         model = model or os.environ.get('OPENAI_MODEL', 'gpt-4.1-mini')
-        result = request_json('https://api.openai.com/v1/chat/completions', {'model':model,'messages':messages}, {'Authorization':f'Bearer {key}'}, timeout=120)
+        payload = {'model':model,'messages':messages}
+        if json_mode: payload['response_format']={'type':'json_object'}
+        result = request_json('https://api.openai.com/v1/chat/completions', payload, {'Authorization':f'Bearer {key}'}, timeout=120)
         choices = result.get('choices') or []
         answer = choices[0].get('message',{}).get('content') if choices else None
     else:

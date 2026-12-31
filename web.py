@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from core import MODULES, Store, execute, import_csv, render_record
+from form_fill import fill_form
 
 ROOT = Path(__file__).parent
 
@@ -62,6 +63,15 @@ def make_server(store, port=8765):
             origin = self.headers.get("Origin")
             allowed_origins = (f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}")
             if not self.valid_host() or (origin and origin not in allowed_origins) or self.headers.get("X-Workspace-Token") != token:
+                # Consume a bounded submitted body before closing the connection so
+                # HTTP clients reliably receive the rejection instead of a TCP reset.
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if 0 < length <= 1_000_000:
+                        self.connection.settimeout(3)
+                        self.rfile.read(length)
+                except (ValueError, OSError):
+                    pass
                 return self.reply(403, {"error": "Unauthorized workspace request."})
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -73,6 +83,8 @@ def make_server(store, port=8765):
                 path = urlsplit(self.path).path
                 if path == "/api/run":
                     result = execute(store, data["kind"], data["fields"])
+                elif path == "/api/fill":
+                    result = fill_form(store, data["fields"], MODULES)
                 elif path == "/api/import":
                     result = import_csv(store, data["csv"])
                 elif path == "/api/website":
